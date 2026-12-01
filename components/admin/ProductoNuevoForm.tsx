@@ -10,6 +10,8 @@ type ProductoCreado = {
   activo: boolean;
   destacado: boolean;
   stock: number | null;
+  stock_reservado: number;
+  stock_alerta: number;
   descripcion: string | null;
   imagen: string | null;
   origen: string;
@@ -30,6 +32,7 @@ export default function ProductoNuevoForm({ onClose, onSaved }: Props) {
   const [categoria, setCategoria] = useState("Tecnología");
   const [descripcion, setDescripcion] = useState("");
   const [stock, setStock] = useState("");
+  const [stockAlerta, setStockAlerta] = useState("5");
   const [origen, setOrigen] = useState("propio");
   const [proveedor, setProveedor] = useState("");
   const [imagen, setImagen] = useState("");
@@ -83,7 +86,12 @@ export default function ProductoNuevoForm({ onClose, onSaved }: Props) {
     event.preventDefault();
     setError("");
 
-    if (!nombre.trim() || !precio || !Number.isFinite(Number(precio)) || Number(precio) < 0) {
+    if (
+      !nombre.trim() ||
+      !precio ||
+      !Number.isFinite(Number(precio)) ||
+      Number(precio) < 0
+    ) {
       setError("Completa el nombre y un precio válido.");
       return;
     }
@@ -92,7 +100,16 @@ export default function ProductoNuevoForm({ onClose, onSaved }: Props) {
       stock.trim() !== "" &&
       (!Number.isInteger(Number(stock)) || Number(stock) < 0)
     ) {
-      setError("Las existencias deben ser un número entero igual o mayor que cero.");
+      setError("Las existencias iniciales deben ser un entero igual o mayor que cero.");
+      return;
+    }
+
+    if (
+      stockAlerta.trim() === "" ||
+      !Number.isInteger(Number(stockAlerta)) ||
+      Number(stockAlerta) < 0
+    ) {
+      setError("La alerta de stock debe ser un número entero igual o mayor que cero.");
       return;
     }
 
@@ -133,6 +150,7 @@ export default function ProductoNuevoForm({ onClose, onSaved }: Props) {
           categoria,
           descripcion,
           ...(stock.trim() !== "" ? { stock: Number(stock) } : {}),
+          stock_alerta: Number(stockAlerta),
           origen,
           proveedor,
           imagen: imagenFinal,
@@ -314,17 +332,40 @@ export default function ProductoNuevoForm({ onClose, onSaved }: Props) {
           />
         </div>
 
-        <div>
-          <label className={etiqueta}>Existencias (opcional)</label>
-          <input
-            className={campo}
-            type="number"
-            min="0"
-            step="1"
-            value={stock}
-            onChange={(e) => setStock(e.target.value)}
-            placeholder="Sin definir"
-          />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className={etiqueta}>Existencias iniciales (opcional)</label>
+            <input
+              className={campo}
+              type="number"
+              min="0"
+              step="1"
+              value={stock}
+              onChange={(e) => setStock(e.target.value)}
+              placeholder="Sin definir"
+              disabled={guardando}
+            />
+            <p className="mt-1 text-xs text-slate-400">
+              Puedes dejarlo vacío si todavía no conoces el inventario.
+            </p>
+          </div>
+
+          <div>
+            <label className={etiqueta}>Alerta de stock bajo</label>
+            <input
+              className={campo}
+              type="number"
+              min="0"
+              step="1"
+              value={stockAlerta}
+              onChange={(e) => setStockAlerta(e.target.value)}
+              required
+              disabled={guardando}
+            />
+            <p className="mt-1 text-xs text-slate-400">
+              Valor recomendado: 5 unidades. La alerta avisa, no bloquea ventas.
+            </p>
+          </div>
         </div>
 
         <div>

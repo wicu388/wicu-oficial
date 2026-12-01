@@ -9,6 +9,8 @@ type Producto = {
   categoria: string | null;
   descripcion: string | null;
   stock: number | null;
+  stock_reservado?: number;
+  stock_alerta?: number;
   activo: boolean | null;
   destacado: boolean | null;
 };
@@ -28,8 +30,8 @@ export default function ProductoEditor({
   const [precio, setPrecio] = useState(String(producto.precio ?? ""));
   const [categoria, setCategoria] = useState(producto.categoria || "");
   const [descripcion, setDescripcion] = useState(producto.descripcion || "");
-  const [stock, setStock] = useState(
-    producto.stock === null ? "" : String(producto.stock)
+  const [stockAlerta, setStockAlerta] = useState(
+    String(producto.stock_alerta ?? 5)
   );
   const [activo, setActivo] = useState(Boolean(producto.activo));
   const [destacado, setDestacado] = useState(Boolean(producto.destacado));
@@ -45,23 +47,32 @@ export default function ProductoEditor({
       return;
     }
 
+    const precioNumerico = Number(precio);
+    const alertaNumerica = Number(stockAlerta);
+
+    if (!Number.isFinite(precioNumerico) || precioNumerico < 0) {
+      setError("Introduce un precio válido.");
+      return;
+    }
+
+    if (
+      stockAlerta.trim() === "" ||
+      !Number.isInteger(alertaNumerica) ||
+      alertaNumerica < 0
+    ) {
+      setError("La alerta debe ser un número entero igual o mayor que cero.");
+      return;
+    }
+
     const cambios: Record<string, string | number | boolean | null> = {
       nombre: nombre.trim(),
-      precio: Number(precio),
+      precio: precioNumerico,
       categoria: categoria.trim(),
       descripcion: descripcion.trim() || null,
+      stock_alerta: alertaNumerica,
       activo,
       destacado,
     };
-
-    if (stock.trim() !== "") {
-      const existencias = Number(stock);
-      if (!Number.isInteger(existencias) || existencias < 0) {
-        setError("Las existencias deben ser un entero igual o mayor que cero.");
-        return;
-      }
-      cambios.stock = existencias;
-    }
 
     setGuardando(true);
 
@@ -141,7 +152,7 @@ export default function ProductoEditor({
             />
           </label>
 
-          <label className="space-y-2 text-sm text-slate-300">
+          <label className="space-y-2 text-sm text-slate-300 sm:col-span-2">
             Categoría
             <input
               className={campo}
@@ -149,19 +160,6 @@ export default function ProductoEditor({
               maxLength={80}
               onChange={(e) => setCategoria(e.target.value)}
               required
-            />
-          </label>
-
-          <label className="space-y-2 text-sm text-slate-300">
-            Existencias
-            <input
-              className={campo}
-              type="number"
-              min="0"
-              step="1"
-              placeholder="Dejar vacío para no modificar"
-              value={stock}
-              onChange={(e) => setStock(e.target.value)}
             />
           </label>
         </div>
@@ -176,6 +174,37 @@ export default function ProductoEditor({
             onChange={(e) => setDescripcion(e.target.value)}
           />
         </label>
+
+        <div className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-4">
+          <label className="block space-y-2 text-sm text-slate-200">
+            Alerta de stock bajo (unidades)
+            <input
+              className={campo}
+              type="number"
+              min="0"
+              step="1"
+              value={stockAlerta}
+              onChange={(e) => setStockAlerta(e.target.value)}
+              required
+              disabled={guardando}
+            />
+          </label>
+          <p className="mt-2 text-xs text-slate-400">
+            Recomendado: 5 unidades. Esta alerta avisa cuando el inventario
+            disponible llega al umbral; no bloquea las ventas.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-4">
+          <p className="text-sm font-semibold text-cyan-200">
+            Existencias protegidas
+          </p>
+          <p className="mt-1 text-xs leading-5 text-slate-400">
+            Las existencias y las unidades reservadas no se modifican desde
+            este formulario. Para reponer o retirar unidades utilizaremos el
+            control de inventario, que registra cada movimiento.
+          </p>
+        </div>
 
         <div className="flex flex-wrap gap-6 border-t border-white/10 pt-4">
           <label className="flex items-center gap-2 text-sm text-slate-200">
