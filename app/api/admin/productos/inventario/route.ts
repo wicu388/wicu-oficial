@@ -64,7 +64,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!["ajuste", "reposicion"].includes(tipo)) {
+    if (!["inicializacion", "ajuste", "reposicion"].includes(tipo)) {
       return NextResponse.json(
         { error: "Tipo de movimiento no válido." },
         { status: 400 }
@@ -107,15 +107,19 @@ export async function POST(request: Request) {
       },
     });
 
-    const { data, error } = await supabase.rpc(
-      "ajustar_stock_producto",
-      {
-        p_producto_id: producto_id,
-        p_tipo: tipo,
-        p_cantidad: cantidad,
-        p_nota: nota.trim(),
-      }
-    );
+    const { data, error } =
+      tipo === "inicializacion"
+        ? await supabase.rpc("inicializar_stock_producto", {
+            p_producto_id: producto_id,
+            p_cantidad: cantidad,
+            p_nota: nota.trim(),
+          })
+        : await supabase.rpc("ajustar_stock_producto", {
+            p_producto_id: producto_id,
+            p_tipo: tipo,
+            p_cantidad: cantidad,
+            p_nota: nota.trim(),
+          });
 
     if (error) {
       console.error("Error al registrar movimiento:", error.message);

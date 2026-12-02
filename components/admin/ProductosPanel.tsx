@@ -21,7 +21,7 @@ type Producto = {
   proveedor?: string | null;
 };
 
-type TipoMovimiento = "ajuste" | "reposicion";
+type TipoMovimiento = "ajuste" | "reposicion" | "inicializacion";
 
 const moneda = (valor: string | number | null) =>
   new Intl.NumberFormat("es-CO", {
@@ -229,9 +229,11 @@ export default function ProductosPanel() {
       await cargarProductos();
 
       setMensajeInventario(
-        tipoMovimiento === "reposicion"
-          ? "Reposición registrada correctamente."
-          : "Ajuste de inventario registrado correctamente."
+        tipoMovimiento === "inicializacion"
+          ? "Inventario inicializado correctamente."
+          : tipoMovimiento === "reposicion"
+            ? "Reposición registrada correctamente."
+            : "Ajuste de inventario registrado correctamente."
       );
 
       setCantidadMovimiento("");
@@ -441,10 +443,11 @@ export default function ProductosPanel() {
 
                     <button
                       type="button"
-                      disabled={disponible === null}
                       onClick={() => {
                         setProductoInventario(producto);
-                        setTipoMovimiento("reposicion");
+                        setTipoMovimiento(
+                          disponible === null ? "inicializacion" : "reposicion"
+                        );
                         setCantidadMovimiento("");
                         setNotaMovimiento("");
                         setErrorInventario("");
@@ -453,7 +456,7 @@ export default function ProductosPanel() {
                       className="w-full rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-3 py-2.5 text-sm font-bold text-cyan-200 transition hover:bg-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {disponible === null
-                        ? "Inventario sin definir"
+                        ? "Inicializar inventario"
                         : "Administrar inventario"}
                     </button>
                   </div>
@@ -549,8 +552,14 @@ export default function ProductosPanel() {
                   disabled={guardandoMovimiento}
                   className="w-full rounded-xl border border-white/10 bg-slate-950 px-4 py-3 text-white outline-none focus:border-cyan-400"
                 >
-                  <option value="reposicion">Reponer unidades</option>
-                  <option value="ajuste">Descontar unidades</option>
+                  {productoInventario.stock == null ? (
+                    <option value="inicializacion">Inicializar inventario</option>
+                  ) : (
+                    <>
+                      <option value="reposicion">Reponer unidades</option>
+                      <option value="ajuste">Descontar unidades</option>
+                    </>
+                  )}
                 </select>
               </div>
 
@@ -597,6 +606,14 @@ export default function ProductosPanel() {
                   className="w-full resize-y rounded-xl border border-white/10 bg-slate-950 px-4 py-3 text-white outline-none focus:border-cyan-400"
                 />
               </div>
+
+              {tipoMovimiento === "inicializacion" && (
+                <p className="rounded-lg border border-emerald-400/20 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+                  Registra únicamente las unidades iniciales confirmadas por
+                  WICU, el proveedor o el vendedor. Esta operación define el
+                  inventario por primera vez y quedará registrada en el historial.
+                </p>
+              )}
 
               {tipoMovimiento === "ajuste" && (
                 <p className="rounded-lg border border-yellow-400/20 bg-yellow-500/10 p-3 text-xs text-yellow-200">
