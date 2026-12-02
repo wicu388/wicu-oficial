@@ -97,6 +97,20 @@ function estadoInventario(producto: Producto) {
   };
 }
 
+type MovimientoInventario = {
+  id: string;
+  producto_id: number;
+  pedido_id: string | null;
+  tipo: string;
+  cantidad: number;
+  stock_antes: number | null;
+  stock_despues: number | null;
+  reservado_antes: number | null;
+  reservado_despues: number | null;
+  nota: string | null;
+  created_at: string;
+};
+
 function nombreOrigen(origen?: string | null) {
   switch (origen) {
     case "propio":
@@ -127,6 +141,44 @@ export default function ProductosPanel() {
   const [guardandoMovimiento, setGuardandoMovimiento] = useState(false);
   const [mensajeInventario, setMensajeInventario] = useState("");
   const [errorInventario, setErrorInventario] = useState("");
+
+  const [productoHistorial, setProductoHistorial] =
+    useState<Producto | null>(null);
+  const [movimientosHistorial, setMovimientosHistorial] =
+    useState<MovimientoInventario[]>([]);
+  const [cargandoHistorial, setCargandoHistorial] = useState(false);
+  const [errorHistorial, setErrorHistorial] = useState("");
+
+  async function abrirHistorial(producto: Producto) {
+    setProductoHistorial(producto);
+    setMovimientosHistorial([]);
+    setCargandoHistorial(true);
+    setErrorHistorial("");
+
+    try {
+      const respuesta = await fetch(
+        `/api/admin/productos/inventario?producto_id=${producto.id}`,
+        { cache: "no-store" }
+      );
+      const resultado = await respuesta.json();
+
+      if (!respuesta.ok || !resultado.ok) {
+        throw new Error(
+          resultado.error || "No se pudo consultar el historial."
+        );
+      }
+
+      setMovimientosHistorial(resultado.movimientos || []);
+    } catch (err) {
+      setErrorHistorial(
+        err instanceof Error
+          ? err.message
+          : "Error al consultar el historial."
+      );
+    } finally {
+      setCargandoHistorial(false);
+    }
+  }
 
   const cargarProductos = useCallback(async () => {
     const respuesta = await fetch("/api/admin/productos", {
@@ -459,6 +511,14 @@ export default function ProductosPanel() {
                         ? "Inicializar inventario"
                         : "Administrar inventario"}
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void abrirHistorial(producto)}
+                      className="w-full rounded-lg border border-blue-400/30 bg-blue-500/10 px-3 py-2.5 text-sm font-bold text-blue-200 transition hover:bg-blue-500/20"
+                    >
+                      Ver historial
+                    </button>
                   </div>
 
                   <p className="border-t border-white/10 pt-3 text-xs text-slate-400">
@@ -656,6 +716,143 @@ export default function ProductosPanel() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {productoHistorial && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-black/80 p-4">
+          <div className="my-auto max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-blue-400/20 bg-[#0d1729] p-5 shadow-2xl sm:p-6">
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-blue-300">
+                  Historial de inventario · #{productoHistorial.id}
+                </p>
+                <h3 className="mt-2 text-xl font-black text-white">
+                  {productoHistorial.nombre || "Producto"}
+                </h3>
+                <p className="mt-1 text-sm text-slate-400">
+                  Últimos 50 movimientos registrados
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setProductoHistorial(null);
+                  setMovimientosHistorial([]);
+                  setErrorHistorial("");
+                }}
+                aria-label="Cerrar historial"
+                className="rounded-lg px-3 py-2 text-slate-400 hover:bg-white/10 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            {cargandoHistorial ? (
+              <p className="rounded-xl bg-slate-950/60 p-6 text-center text-slate-300">
+                Consultando movimientos...
+              </p>
+            ) : errorHistorial ? (
+              <p className="rounded-xl border border-red-400/30 bg-red-500/10 p-4 text-sm text-red-300">
+                {errorHistorial}
+              </p>
+            ) : movimientosHistorial.length === 0 ? (
+              <p className="rounded-xl border border-white/10 bg-slate-950/40 p-6 text-center text-slate-300">
+                Este producto todavía no tiene movimientos registrados.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {movimientosHistorial.map((movimiento) => {
+                  const nombres: Record<string, string> = {
+                    inicializacion: "Inicialización",
+                    reposicion: "Reposición",
+                    ajuste: "Ajuste o descuento",
+                    reserva: "Reserva de pedido",
+                    confirmacion: "Confirmación de pedido",
+                    liberacion: "Liberación de reserva",
+                  };
+
+                  return (
+                    <article
+                      key={movimiento.id}
+                      className="rounded-xl border border-white/10 bg-slate-950/40 p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-blue-200">
+                          {nombres[movimiento.tipo] || movimiento.tipo}
+                        </span>
+                        <span className="text-xs text-slate-400">
+                          {new Date(movimiento.created_at).toLocaleString("es-CO")}
+                        </span>
+                      </div>
+
+                      <p className="mt-3 text-sm text-slate-300">
+                        Cantidad:{" "}
+                        <strong className="text-white">
+                          {movimiento.cantidad} unidades
+                        </strong>
+                      </p>
+
+                      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        <div className="rounded-lg bg-white/5 p-3">
+                          <p className="text-xs text-slate-500">Stock anterior</p>
+                          <p className="mt-1 font-bold text-white">
+                            {movimiento.stock_antes ?? "—"}
+                          </p>
+                        </div>
+                        <div className="rounded-lg bg-white/5 p-3">
+                          <p className="text-xs text-slate-500">Stock posterior</p>
+                          <p className="mt-1 font-bold text-cyan-200">
+                            {movimiento.stock_despues ?? "—"}
+                          </p>
+                        </div>
+                        <div className="rounded-lg bg-white/5 p-3">
+                          <p className="text-xs text-slate-500">Reservado antes</p>
+                          <p className="mt-1 font-bold text-yellow-200">
+                            {movimiento.reservado_antes ?? "—"}
+                          </p>
+                        </div>
+                        <div className="rounded-lg bg-white/5 p-3">
+                          <p className="text-xs text-slate-500">Reservado después</p>
+                          <p className="mt-1 font-bold text-yellow-200">
+                            {movimiento.reservado_despues ?? "—"}
+                          </p>
+                        </div>
+                      </div>
+
+                      {movimiento.nota && (
+                        <p className="mt-3 border-t border-white/10 pt-3 text-sm text-slate-400">
+                          <strong className="text-slate-300">Justificación:</strong>{" "}
+                          {movimiento.nota}
+                        </p>
+                      )}
+
+                      {movimiento.pedido_id && (
+                        <p className="mt-2 break-all text-xs text-slate-500">
+                          Pedido asociado: {movimiento.pedido_id}
+                        </p>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setProductoHistorial(null);
+                  setMovimientosHistorial([]);
+                  setErrorHistorial("");
+                }}
+                className="rounded-xl border border-white/10 px-5 py-3 font-bold text-slate-300 transition hover:bg-white/5"
+              >
+                Cerrar historial
+              </button>
+            </div>
           </div>
         </div>
       )}

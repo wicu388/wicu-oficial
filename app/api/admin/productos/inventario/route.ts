@@ -4,6 +4,113 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 
+export async function GET(request: Request) {
+  try {
+    const origin = request.headers.get("origin");
+
+    if (origin) {
+      let originHost = "";
+
+      try {
+        originHost = new URL(origin).host.toLowerCase();
+      } catch {
+        return NextResponse.json(
+          { error: "Origen no autorizado." },
+          { status: 403 }
+        );
+      }
+
+      const hosts = [
+        request.headers.get("host"),
+        request.headers.get("x-forwarded-host"),
+        new URL(request.url).host,
+      ]
+        .filter(Boolean)
+        .flatMap((value) => value!.split(","))
+        .map((value) => value.trim().toLowerCase());
+
+      if (!hosts.includes(originHost)) {
+        return NextResponse.json(
+          { error: "Origen no autorizado." },
+          { status: 403 }
+        );
+      }
+    }
+
+    const authClient = await createServerClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await authClient.auth.getUser();
+
+    if (
+      authError ||
+      !user ||
+      user.id !== process.env.WICU_ADMIN_USER_ID
+    ) {
+      return NextResponse.json(
+        { error: "No autorizado." },
+        { status: 401 }
+      );
+    }
+
+    const { searchParams } = new URL(request.url);
+    const productoId = Number(searchParams.get("producto_id"));
+
+    if (!Number.isSafeInteger(productoId) || productoId <= 0) {
+      return NextResponse.json(
+        { error: "Código de producto inválido." },
+        { status: 400 }
+      );
+    }
+
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const secret = process.env.SUPABASE_SECRET_KEY;
+
+    if (!url || !secret) {
+      return NextResponse.json(
+        { error: "Configuración del servidor incompleta." },
+        { status: 500 }
+      );
+    }
+
+    const supabase = createSupabaseClient(url, secret, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    });
+
+    const { data, error } = await supabase
+      .from("movimientos_inventario")
+      .select(
+        "id, producto_id, pedido_id, tipo, cantidad, stock_antes, stock_despues, reservado_antes, reservado_despues, nota, created_at"
+      )
+      .eq("producto_id", productoId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (error) {
+      console.error("Error al consultar historial:", error.message);
+      return NextResponse.json(
+        { error: "No fue posible consultar el historial de inventario." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      ok: true,
+      movimientos: data || [],
+    });
+  } catch {
+    return NextResponse.json(
+      { error: "Error interno al consultar el historial." },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const origin = request.headers.get("origin");
