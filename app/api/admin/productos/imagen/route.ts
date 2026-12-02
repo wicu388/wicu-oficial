@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
@@ -9,6 +10,38 @@ const TIPOS_PERMITIDOS: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
 };
+
+const MAX_ARCHIVO = 5 * 1024 * 1024;
+
+function firmaValida(tipo: string, bytes: Uint8Array): boolean {
+  if (tipo === "image/jpeg") {
+    return (
+      bytes.length >= 3 &&
+      bytes[0] === 0xff &&
+      bytes[1] === 0xd8 &&
+      bytes[2] === 0xff
+    );
+  }
+
+  if (tipo === "image/png") {
+    const firma = [137, 80, 78, 71, 13, 10, 26, 10];
+
+    return (
+      bytes.length >= 8 &&
+      firma.every((valor, i) => bytes[i] === valor)
+    );
+  }
+
+  if (tipo === "image/webp") {
+    return (
+      bytes.length >= 12 &&
+      String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+      String.fromCharCode(...bytes.slice(8, 12)) === "WEBP"
+    );
+  }
+
+  return false;
+}
 
 export async function POST(request: Request) {
   try {
@@ -44,6 +77,7 @@ export async function POST(request: Request) {
     }
 
     const authClient = await createServerClient();
+
     const {
       data: { user },
       error: authError,
@@ -70,7 +104,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (archivo.size === 0 || archivo.size > 5 * 1024 * 1024) {
+    if (archivo.size === 0 || archivo.size > MAX_ARCHIVO) {
       return NextResponse.json(
         { error: "La imagen debe pesar más de 0 y máximo 5 MB." },
         { status: 400 }
@@ -82,6 +116,18 @@ export async function POST(request: Request) {
     if (!extension) {
       return NextResponse.json(
         { error: "Formato no permitido. Utiliza JPG, PNG o WebP." },
+        { status: 400 }
+      );
+    }
+
+    const contenido = new Uint8Array(await archivo.arrayBuffer());
+
+    if (!firmaValida(archivo.type, contenido)) {
+      return NextResponse.json(
+        {
+          error:
+            "El contenido del archivo no corresponde a una imagen válida.",
+        },
         { status: 400 }
       );
     }
@@ -108,7 +154,7 @@ export async function POST(request: Request) {
 
     const { error: uploadError } = await supabase.storage
       .from("productos")
-      .upload(ruta, archivo, {
+      .upload(ruta, contenido, {
         contentType: archivo.type,
         cacheControl: "3600",
         upsert: false,
@@ -116,6 +162,7 @@ export async function POST(request: Request) {
 
     if (uploadError) {
       console.error("Error al subir imagen:", uploadError.message);
+
       return NextResponse.json(
         { error: "No fue posible guardar la fotografía." },
         { status: 500 }
